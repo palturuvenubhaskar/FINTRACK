@@ -47,6 +47,7 @@ export interface Loan extends Syncable {
   type: CollectionType;
   tenure: number;
   startDate: number;
+  loanGivenDate?: number;
   emiAmount: number;
   totalPayable: number;
   paidAmount: number;

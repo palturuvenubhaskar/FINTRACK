@@ -314,6 +314,7 @@ export default function Records() {
                 <tr>
                   <th>C&L ID</th>
                   <th>Name</th>
+                  <th>Loan Given Date</th>
                   <th>EMI Amount</th>
                   {Array.from({ length: maxCollections }).map((_, i) => (
                     <th key={i}>Payment {i + 1}</th>
@@ -322,7 +323,7 @@ export default function Records() {
               </thead>
               <tbody>
                 {paddingTop > 0 && (
-                  <tr><td style={{ height: `${paddingTop}px`, padding: 0 }} colSpan={maxCollections + 3} /></tr>
+                  <tr><td style={{ height: `${paddingTop}px`, padding: 0 }} colSpan={maxCollections + 4} /></tr>
                 )}
                 {virtualItems.map(virtualRow => {
                   const r = filteredDetailed[virtualRow.index];
@@ -333,6 +334,7 @@ export default function Records() {
                         <div style={{ fontSize: 'var(--font-xs)', color: 'var(--text-secondary)', fontWeight: 700 }}>{r.loan.displayId || '—'}</div>
                       </td>
                       <td style={{ fontWeight: 800, cursor: 'pointer' }} onClick={() => r.customer?.id && navigateToCustomer(r.customer.id)}>{r.customer?.name || 'Unknown'}</td>
+                      <td style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{r.loan.loanGivenDate ? formatDate(r.loan.loanGivenDate) : '—'}</td>
                       <td style={{ fontWeight: 600 }}>{formatCurrency(r.loan.emiAmount)}</td>
                       {Array.from({ length: maxCollections }).map((_, i) => {
                         const col = r.collections[i];
@@ -353,7 +355,7 @@ export default function Records() {
                   );
                 })}
                 {paddingBottom > 0 && (
-                  <tr><td style={{ height: `${paddingBottom}px`, padding: 0 }} colSpan={maxCollections + 3} /></tr>
+                  <tr><td style={{ height: `${paddingBottom}px`, padding: 0 }} colSpan={maxCollections + 4} /></tr>
                 )}
               </tbody>
             </table>

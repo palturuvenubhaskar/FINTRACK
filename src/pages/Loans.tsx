@@ -11,6 +11,24 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { AppContext } from '../App';
 import Fuse from 'fuse.js';
 
+const toDateInput = (ts?: number) => {
+  const d = new Date(ts ?? Date.now());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const parseDateInput = (value: string) => {
+  if (!value) return Date.now();
+  const [y, m, d] = value.split('-').map(Number);
+  return (y && m && d) ? new Date(y, m - 1, d).getTime() : (new Date(value).getTime() || Date.now());
+};
+
+const createInitialLoanForm = () => ({
+  displayId: '', customerId: '', amount: '', rate: '', planType: 'custom' as 'interest' | 'custom', customInstallment: '', type: 'daily' as 'daily' | 'weekly' | 'monthly',
+  tenure: '', startDate: toDateInput(), loanGivenDate: toDateInput(),
+  collectionDay: new Date().toLocaleDateString('en-US', { weekday: 'long' }),
+  notes: '', discount: '',
+});
+
 export default function Loans() {
   const isMobile = useIsMobile();
   const { navigateToCustomer } = useContext(AppContext);
@@ -21,12 +39,7 @@ export default function Loans() {
   const [sortType, setSortType] = useState(() => localStorage.getItem('ft_sort_loans') || 'default');
   useEffect(() => { localStorage.setItem('ft_sort_loans', sortType); }, [sortType]);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
-    displayId: '', customerId: '', amount: '', rate: '', planType: 'custom' as 'interest' | 'custom', customInstallment: '', type: 'daily' as 'daily' | 'weekly' | 'monthly',
-    tenure: '', startDate: new Date().toISOString().split('T')[0], 
-    collectionDay: new Date().toLocaleDateString('en-US', { weekday: 'long' }),
-    notes: '', discount: '',
-  });
+  const [form, setForm] = useState(createInitialLoanForm);
 
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -144,7 +157,8 @@ export default function Loans() {
         customInstallment: l.emiAmount.toString(),
         type: l.type,
         tenure: l.tenure.toString(),
-        startDate: new Date(l.startDate).toISOString().split('T')[0],
+        startDate: toDateInput(l.startDate),
+        loanGivenDate: l.loanGivenDate ? toDateInput(l.loanGivenDate) : toDateInput(l.startDate),
         collectionDay: l.collectionDay || new Date(l.startDate).toLocaleDateString('en-US', { weekday: 'long' }),
         notes: l.notes || '',
         discount: (l.discount || '').toString()
@@ -201,6 +215,7 @@ export default function Loans() {
     
     try {
       const startMs = new Date(form.startDate).getTime() || Date.now();
+      const loanGivenMs = parseDateInput(form.loanGivenDate);
       const loanId = editingLoanId || uuid();
       const existingLoan = editingLoanId ? loans.find(l => l.id === editingLoanId) : null;
       const displayId = form.displayId.trim() || existingLoan?.displayId || await getNextLoanDisplayId(form.customerId);
@@ -262,7 +277,7 @@ export default function Loans() {
         await db.emis.where('loanId').equals(loanId).modify({ deleted: true, syncStatus: 'pending', updatedAt: Date.now() });
         // Update loan
         await db.loans.update(loanId, {
-          displayId, customerId: form.customerId, amount: amt, rate, type: form.type, tenure: actualTenure || tenure, startDate: startMs,
+          displayId, customerId: form.customerId, amount: amt, rate, type: form.type, tenure: actualTenure || tenure, startDate: startMs, loanGivenDate: loanGivenMs,
           emiAmount: finalEmi, totalPayable, pendingAmount: newPendingAmount, status: newStatus,
           collectionDay: form.collectionDay, notes: form.notes || "", discount: discountAmt > 0 ? discountAmt : undefined,
           syncStatus: 'pending', updatedAt: Date.now()
@@ -271,7 +286,7 @@ export default function Loans() {
       } else {
         await db.loans.add({
           id: loanId, displayId, customerId: form.customerId,
-          amount: amt, rate, type: form.type, tenure: actualTenure || tenure, startDate: startMs,
+          amount: amt, rate, type: form.type, tenure: actualTenure || tenure, startDate: startMs, loanGivenDate: loanGivenMs,
           emiAmount: finalEmi, totalPayable: totalPayable,
           paidAmount: 0, pendingAmount: totalPayable,
           status: 'active', 
@@ -286,7 +301,7 @@ export default function Loans() {
 
       setShowCreate(false);
       setEditingLoanId(null);
-      setForm({ displayId: '', customerId: '', amount: '', rate: '', planType: 'custom', customInstallment: '', type: 'daily', tenure: '', startDate: new Date().toISOString().split('T')[0], collectionDay: new Date().toLocaleDateString('en-US', { weekday: 'long' }), notes: '', discount: '' });
+      setForm(createInitialLoanForm());
       
       setDeleteConfirmId(null);
       load();
@@ -389,7 +404,7 @@ export default function Loans() {
         <button className="btn btn-primary" onClick={() => { 
           setError(''); 
           setEditingLoanId(null);
-          setForm({ displayId: '', customerId: '', amount: '', rate: '', planType: 'custom', customInstallment: '', type: 'daily', tenure: '', startDate: new Date().toISOString().split('T')[0], collectionDay: new Date().toLocaleDateString('en-US', { weekday: 'long' }), notes: '', discount: '' });
+          setForm(createInitialLoanForm());
           setShowCreate(true); 
         }}>
           + New Loan
@@ -430,7 +445,7 @@ export default function Loans() {
           title={search ? "No results found" : `No ${tab} loans`}
           subtext={search ? "Try a different keyword." : "Create a new loan to get started."}
           actionText={!search ? "Create Loan" : undefined}
-          onAction={!search ? () => { setError(''); setShowCreate(true); } : undefined}
+          onAction={!search ? () => { setError(''); setEditingLoanId(null); setForm(createInitialLoanForm()); setShowCreate(true); } : undefined}
         />
       ) : isMobile ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
@@ -757,6 +772,10 @@ export default function Loans() {
               </div>
               <div className="form-row">
                 <div className="form-group">
+                  <label className="form-label">Loan Given Date</label>
+                  <input className="form-input" type="date" value={form.loanGivenDate} onClick={e => (e.target as HTMLInputElement).showPicker?.()} onChange={e => setForm({ ...form, loanGivenDate: e.target.value })} />
+                </div>
+                <div className="form-group">
                   <label className="form-label">Start Date</label>
                   <input className="form-input" type="date" value={form.startDate} onClick={e => (e.target as HTMLInputElement).showPicker?.()} onChange={e => {
                     const newDate = e.target.value;
@@ -764,32 +783,34 @@ export default function Loans() {
                     setForm({ ...form, startDate: newDate, collectionDay: dayName });
                   }} />
                 </div>
+              </div>
+              <div className={form.type === 'weekly' ? 'form-row' : undefined}>
                 <div className="form-group">
                   <label className="form-label">Discount</label>
                   <input className="form-input" type="number" inputMode="decimal" min="0" onKeyDown={e => { if(e.key === '-' || e.key === 'e') e.preventDefault(); }} value={form.discount} onChange={e => setForm({ ...form, discount: e.target.value })} />
                 </div>
+                {form.type === 'weekly' && (
+                  <div className="form-group">
+                    <label className="form-label">Route / Collection Day</label>
+                    <select className="form-select" value={form.collectionDay} onChange={e => {
+                      const newDay = e.target.value;
+                      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                      const targetDayIndex = days.indexOf(newDay);
+                      const currentDate = new Date(form.startDate);
+                      const currentDayIndex = currentDate.getDay();
+                      let diff = targetDayIndex - currentDayIndex;
+                      if (diff < 0) diff += 7;
+                      const nextDate = new Date(currentDate);
+                      nextDate.setDate(currentDate.getDate() + diff);
+                      setForm({ ...form, collectionDay: newDay, startDate: nextDate.toISOString().split('T')[0] });
+                    }}>
+                      {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day => (
+                        <option key={day} value={day}>{day}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
-              {form.type === 'weekly' && (
-                <div className="form-group">
-                  <label className="form-label">Route / Collection Day</label>
-                  <select className="form-select" value={form.collectionDay} onChange={e => {
-                    const newDay = e.target.value;
-                    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                    const targetDayIndex = days.indexOf(newDay);
-                    const currentDate = new Date(form.startDate);
-                    const currentDayIndex = currentDate.getDay();
-                    let diff = targetDayIndex - currentDayIndex;
-                    if (diff < 0) diff += 7;
-                    const nextDate = new Date(currentDate);
-                    nextDate.setDate(currentDate.getDate() + diff);
-                    setForm({ ...form, collectionDay: newDay, startDate: nextDate.toISOString().split('T')[0] });
-                  }}>
-                    {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day => (
-                      <option key={day} value={day}>{day}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
               <div className="form-group">
                 <label className="form-label">Notes</label>
                 <textarea className="form-textarea form-input" placeholder="Purpose, remarks..." value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />

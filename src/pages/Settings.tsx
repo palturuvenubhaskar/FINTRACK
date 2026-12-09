@@ -196,11 +196,12 @@ export default function Settings() {
       }
 
       let csv = '=== LOAN LEDGER ===\n';
-      csv += 'Customer Name,Phone,Loan ID,Principal,Recovered,Pending,Status,Start Date\n';
+      csv += 'Customer Name,Phone,Loan ID,Principal,Recovered,Pending,Status,Loan Given Date,Start Date\n';
       
       loans.forEach(l => {
         const cust = customers.find(cu => cu.id === l.customerId);
-        csv += `"${cust?.name || 'Unknown'}","${cust?.phone || ''}","${l.displayId}",${l.amount},${l.paidAmount},${l.pendingAmount},${l.status.toUpperCase()},${new Date(l.startDate).toISOString().split('T')[0]}\n`;
+        const givenDateStr = l.loanGivenDate ? new Date(l.loanGivenDate).toLocaleDateString('en-CA') : '';
+        csv += `"${cust?.name || 'Unknown'}","${cust?.phone || ''}","${l.displayId}",${l.amount},${l.paidAmount},${l.pendingAmount},${l.status.toUpperCase()},${givenDateStr},${new Date(l.startDate).toISOString().split('T')[0]}\n`;
       });
 
       csv += '\n\n=== COLLECTION HISTORY ===\n';
@@ -263,13 +264,14 @@ export default function Settings() {
           `Rs. ${l.amount.toLocaleString('en-IN')}`,
           `Rs. ${l.paidAmount.toLocaleString('en-IN')}`,
           `Rs. ${l.pendingAmount.toLocaleString('en-IN')}`,
-          l.status.toUpperCase()
+          l.status.toUpperCase(),
+          l.loanGivenDate ? new Date(l.loanGivenDate).toLocaleDateString('en-IN') : '—'
         ];
       });
 
       autoTable(doc, {
         startY: 36,
-        head: [['Customer', 'Loan ID', 'Principal', 'Recovered', 'Pending', 'Status']],
+        head: [['Customer', 'Loan ID', 'Principal', 'Recovered', 'Pending', 'Status', 'Given Date']],
         body: tableData,
         theme: 'grid',
         headStyles: { fillColor: [26, 26, 26] },
